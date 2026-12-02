@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '../api'
-import { formatarPreco } from '../format'
+import { formatarPreco, rotuloOrigem } from '../format'
 import type { Game, GamePrice, GameSearchItem } from '../types'
 import { useGameSearch } from '../useGameSearch'
 import { Capa } from './Capa'
@@ -79,8 +79,8 @@ export function CatalogView() {
         <div>
           <h1>Catálogo</h1>
           <p className="muted">
-            Busque pelo nome. O que já está no banco responde na hora; o que não estiver vem da Steam e fica salvo
-            para a próxima.
+            Busque pelo nome. O que já foi buscado antes aparece na hora; o resto vem da Steam e fica salvo para as
+            próximas vezes.
           </p>
         </div>
       </div>
@@ -93,8 +93,10 @@ export function CatalogView() {
           placeholder="Buscar jogo pelo nome (ex.: Elden Ring)"
           aria-label="Buscar jogo pelo nome"
         />
-        {buscando && <span className="spinner spinner--pequeno" aria-label="Buscando" />}
+        {buscando && <span className="spinner spinner--pequeno" role="status" aria-label="Buscando" />}
       </div>
+
+      {termo.trim().length === 1 && <p className="muted dica">Digite pelo menos 2 letras.</p>}
 
       {erro && (
         <div className="alerta alerta--erro" role="alert">
@@ -107,7 +109,11 @@ export function CatalogView() {
 
       {pesquisando ? (
         <>
-          {erroBusca && <div className="alerta alerta--erro">{erroBusca}</div>}
+          {erroBusca && (
+            <div className="alerta alerta--erro" role="alert">
+              {erroBusca}
+            </div>
+          )}
 
           {!buscando && !erroBusca && resultados.length === 0 && (
             <div className="vazio">
@@ -122,15 +128,11 @@ export function CatalogView() {
                 const ativo = emVotacao.has(item.gameId)
                 return (
                   <li key={item.steamAppId} className="resultado">
-                    <Capa className="resultado__capa" src={item.imageUrl} alt={item.name} nome={item.name} />
+                    <Capa className="resultado__capa" src={item.imageUrl} alt={`Capa de ${item.name}`} nome={item.name} />
                     <div className="resultado__info">
                       <span className="resultado__nome">{item.name}</span>
                       <span className="resultado__preco">
-                        {item.source === 'CATALOGO'
-                          ? 'Já no catálogo'
-                          : item.available
-                            ? formatarPreco(item.finalPrice, item.currency)
-                            : 'Novo na Steam · sem preço na região'}
+                        {item.available ? formatarPreco(item.finalPrice, item.currency) : rotuloOrigem(item)}
                       </span>
                     </div>
                     <div className="resultado__acoes">
@@ -172,7 +174,7 @@ export function CatalogView() {
           </span>
           <h2>Nada salvo ainda</h2>
           <p className="muted">
-            Digite o nome de um jogo acima. Ele é buscado na Steam, salvo no banco e aparece aqui para você sugerir.
+            Digite o nome de um jogo acima. Ele vem da Steam, fica salvo e aparece aqui para você sugerir.
           </p>
         </div>
       ) : (
@@ -194,7 +196,7 @@ export function CatalogView() {
                     <h3 className="jogo__titulo">{jogo.name}</h3>
 
                     <p className="jogo__preco">
-                      {preco === undefined && <span className="muted">App {jogo.steamAppId}</span>}
+                      {preco === undefined && <span className="muted">Preço ainda não consultado</span>}
                       {preco === 'carregando' && <span className="muted">Consultando a Steam…</span>}
                       {preco === 'erro' && <span className="texto-erro">Não foi possível consultar agora</span>}
                       {preco && typeof preco === 'object' && (
@@ -241,7 +243,7 @@ export function CatalogView() {
                         disabled={ativo}
                         title={ativo ? 'Este jogo já tem uma sugestão em votação' : 'Abrir uma votação para este jogo'}
                       >
-                        {ativo ? 'Já em votação' : 'Sugerir'}
+                        {ativo ? 'Em votação' : 'Sugerir'}
                       </button>
                     </div>
                   </div>
@@ -255,6 +257,7 @@ export function CatalogView() {
       <NewSuggestionModal
         aberto={jogoParaSugerir !== null}
         jogoInicial={jogoParaSugerir}
+        jogosEmVotacao={emVotacao}
         onFechar={() => setJogoParaSugerir(null)}
         onCriada={(sugestao) => {
           setJogoParaSugerir(null)

@@ -1066,6 +1066,18 @@ code {
   box-shadow: 0 0 0 3px rgba(61, 143, 214, 0.18);
 }
 
+/* Campo barrado (aria-invalid): a borda acompanha o erro escrito embaixo, não só o texto. */
+.campo input[aria-invalid='true'],
+.entrada[aria-invalid='true'] {
+  border-color: var(--vermelho);
+}
+
+.campo input[aria-invalid='true']:focus,
+.entrada[aria-invalid='true']:focus {
+  border-color: var(--vermelho);
+  box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.18);
+}
+
 .erro-campo {
   font-size: 0.76rem;
   color: var(--vermelho);

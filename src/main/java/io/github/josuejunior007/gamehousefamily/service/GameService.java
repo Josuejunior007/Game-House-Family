@@ -5,6 +5,7 @@ import io.github.josuejunior007.gamehousefamily.dto.GamePriceResponse;
 import io.github.josuejunior007.gamehousefamily.dto.GameSearchItem;
 import io.github.josuejunior007.gamehousefamily.dto.GameUpdateRequest;
 import io.github.josuejunior007.gamehousefamily.dto.SteamGameData;
+import io.github.josuejunior007.gamehousefamily.dto.SteamLinks;
 import io.github.josuejunior007.gamehousefamily.dto.SteamSearchResult;
 import io.github.josuejunior007.gamehousefamily.exception.GameIdNaoEncontradoNoBancoException;
 import io.github.josuejunior007.gamehousefamily.exception.GameJaCadastradoException;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -101,7 +103,7 @@ public class GameService {
     private Game salvarOuBuscar(String appId, SteamSearchResult achado) {
         return repository.findBySteamAppId(appId).orElseGet(() -> {
             try {
-                return repository.save(new Game(appId, achado.name(), capaMaior(achado.imageUrl(), appId)));
+                return repository.save(new Game(appId, achado.name(), capaDoJogo(achado.imageUrl(), appId)));
             } catch (DataIntegrityViolationException corrida) {
                 return repository.findBySteamAppId(appId).orElseThrow(() -> corrida);
             }
@@ -109,19 +111,36 @@ public class GameService {
     }
 
     /**
-     * A busca devolve a miniatura (capsule_231x87), às vezes dentro de uma pasta com hash.
-     * A capa 460x215 dos cartões fica no mesmo CDN, em /steam/apps/{appId}/header.jpg.
-     * Se a URL não tiver o formato esperado, fica a miniatura mesmo — melhor que nada.
+     * A busca devolve a miniatura (capsule_231x87); os cartões usam a capa 460x215 (header.jpg).
+     *
+     * <p>Nos caminhos antigos as duas ficam na mesma pasta e basta trocar o nome do arquivo
+     * ({@link SteamLinks#capaHeader}). Nos jogos novos a Steam põe o hash do arquivo no caminho
+     * ({@code /store_item_assets/steam/apps/{appId}/{hash}/...}) e o header.jpg tem outro hash:
+     * montar a URL "na mão" nesses casos devolve 404 e o cartão fica sem capa. Por isso, aí a
+     * capa é pedida ao appdetails. Se a Steam não responder, fica a miniatura: ela é pequena,
+     * mas aparece — melhor que um {@code <img>} quebrado.
      */
-    private String capaMaior(String url, String appId) {
-        if (url == null || url.isBlank()) {
-            return null;
+    private String capaDoJogo(String url, String appId) {
+        Optional<String> direta = SteamLinks.capaHeader(url);
+        if (direta.isPresent()) {
+            return direta.get();
         }
-        int corte = url.indexOf("/steam/apps/");
-        if (corte < 0) {
-            return url;
+        Optional<String> daSteam = capaDaSteam(appId);
+        if (daSteam.isPresent()) {
+            return daSteam.get();
         }
-        return url.substring(0, corte) + "/steam/apps/" + appId + "/header.jpg";
+        return (url == null || url.isBlank()) ? SteamLinks.imagem(appId) : url;
+    }
+
+    /** Falha de rede aqui não pode derrubar a busca: sem a capa certa, usa-se a miniatura da busca. */
+    private Optional<String> capaDaSteam(String appId) {
+        try {
+            return steamService.buscarJogo(appId)
+                    .map(SteamGameData::headerImage)
+                    .filter(capa -> capa != null && !capa.isBlank());
+        } catch (SteamIndisponivelException e) {
+            return Optional.empty();
+        }
     }
 
     @Transactional(readOnly = true)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 interface Props {
   src: string
@@ -8,9 +8,12 @@ interface Props {
   className?: string
 }
 
-/** Imagem de capa com fallback: alguns appIds não têm header.jpg e o <img> quebraria. */
+/** Imagem de capa com fallback: nem todo appId tem header.jpg e o <img> quebraria. */
 export function Capa({ src, alt, nome, className }: Props) {
   const [falhou, setFalhou] = useState(false)
+
+  // O mesmo cartão/modal pode trocar de jogo: a falha do anterior não vale para o novo.
+  useEffect(() => setFalhou(false), [src])
 
   if (falhou) {
     return (

@@ -22,6 +22,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +38,7 @@ public class SteamService {
 
     private final RestClient restClient = SteamHttpClients.criar("https://store.steampowered.com");
     private final RestClient comunidadeClient = SteamHttpClients.criar("https://steamcommunity.com");
+    private final HttpClient httpClient = SteamHttpClients.clienteHttp();
 
     public Optional<SteamGameData> buscarJogo(String appId) {
 
@@ -100,6 +106,41 @@ public class SteamService {
                 .limit(maximo)
                 .map(SteamSearchResult::de)
                 .toList();
+    }
+
+    /**
+     * Confere se a URL de uma capa do catálogo ainda responde imagem (200).
+     *
+     * <p>Existe porque nem toda capa quebrada se denuncia pelo texto da URL: a Steam monta o
+     * caminho dos jogos novos com o hash do arquivo e o dos antigos sem ele, e a URL que o código
+     * velho gravava responde 404 nos jogos novos. Só perguntando ao CDN dá para saber.
+     *
+     * <p>404 (ou URL estragada no banco) = a capa não existe. Falha de rede não é "capa quebrada",
+     * então vira {@link SteamIndisponivelException}: quem chamou decide parar em vez de trocar
+     * capa boa por nada.
+     */
+    public boolean capaResponde(String url) {
+        HttpRequest requisicao;
+        try {
+            // HEAD: o CDN da Steam responde o status sem mandar a imagem, então conferir o
+            // catálogo inteiro custa alguns bytes por jogo.
+            requisicao = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("User-Agent", SteamHttpClients.USER_AGENT)
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                    .build();
+        } catch (IllegalArgumentException e) { // URL inválida salva no banco
+            return false;
+        }
+
+        try {
+            return httpClient.send(requisicao, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (IOException e) {
+            throw new SteamIndisponivelException("Não foi possível conferir a capa na Steam agora.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SteamIndisponivelException("Consulta à Steam interrompida.");
+        }
     }
 
     /**

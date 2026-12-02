@@ -1,4 +1,4 @@
-import type { Suggestion } from './types'
+import type { GameSearchItem, Suggestion } from './types'
 
 /** 4760 -> "R$ 47,60" */
 export function formatarPreco(centavos: number | null, moeda: string | null): string {
@@ -61,4 +61,13 @@ export const ROTULO_STATUS: Record<Suggestion['status'], string> = {
 /** A votação só está aberta enquanto o status é EM_VOTACAO e o prazo não venceu. */
 export function votacaoAberta(sugestao: Suggestion): boolean {
   return sugestao.status === 'EM_VOTACAO' && new Date(sugestao.votingDeadline).getTime() > Date.now()
+}
+
+/**
+ * De onde veio o jogo na busca, com **um** nome só: o mesmo estado tinha dois rótulos
+ * ("Salvo agora, vindo da Steam" na lista e "Salvo no catálogo agora" na prévia).
+ * A busca já grava o que veio da Steam, então "salvo agora" é a verdade nos dois casos.
+ */
+export function rotuloOrigem(item: Pick<GameSearchItem, 'source'>): string {
+  return item.source === 'CATALOGO' ? 'Já no catálogo' : 'Salvo agora pela Steam'
 }

@@ -86,6 +86,12 @@ export function SuggestionsView({ usuario }: { usuario: User }) {
     [sugestoes, filtro],
   )
 
+  // A mesma regra do catálogo: o modal não oferece jogo que já tem votação aberta (evita o 409).
+  const emVotacao = useMemo(
+    () => new Set(sugestoes.filter((item) => item.status === 'EM_VOTACAO').map((item) => item.gameId)),
+    [sugestoes],
+  )
+
   return (
     <section className="secao">
       <div className="secao__cabecalho">
@@ -152,7 +158,7 @@ export function SuggestionsView({ usuario }: { usuario: User }) {
           {filtro === 'TODAS' && (
             <button type="button" className="botao botao--primario" onClick={() => setModalNova(true)}>
               <IconeMais />
-              Criar sugestão
+              Nova sugestão
             </button>
           )}
         </div>
@@ -191,6 +197,7 @@ export function SuggestionsView({ usuario }: { usuario: User }) {
       <NewSuggestionModal
         aberto={modalNova}
         jogoInicial={null}
+        jogosEmVotacao={emVotacao}
         onFechar={() => setModalNova(false)}
         onCriada={() => {
           setModalNova(false)

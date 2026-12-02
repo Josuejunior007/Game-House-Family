@@ -11,15 +11,18 @@ import java.time.Duration;
 public final class SteamHttpClients {
 
     /** A Steam responde melhor com User-Agent identificado; sem ele algumas respostas voltam vazias. */
-    private static final String USER_AGENT = "GameHouseFamily/1.0 (+https://github.com/josuejunior007)";
+    public static final String USER_AGENT = "GameHouseFamily/1.0 (+https://github.com/josuejunior007)";
 
     private SteamHttpClients() {}
 
-    public static RestClient criar(String baseUrl) {
-        HttpClient httpClient = HttpClient.newBuilder()
+    public static HttpClient clienteHttp() {
+        return HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
-        JdkClientHttpRequestFactory fabrica = new JdkClientHttpRequestFactory(httpClient);
+    }
+
+    public static RestClient criar(String baseUrl) {
+        JdkClientHttpRequestFactory fabrica = new JdkClientHttpRequestFactory(clienteHttp());
         fabrica.setReadTimeout(Duration.ofSeconds(10));
 
         return RestClient.builder()

@@ -35,11 +35,11 @@
 | **7 capturas de tela** | `login`, `familia`, `sugestoes`, `convites`, `catalogo`, `busca-steam` (modal) e `mobile` 390×844. Todas 1280×900, exceto mobile |
 | **App completo** | login Steam, onboarding, família, convites, catálogo com busca, sugestão com prazo, votação, compra |
 | **Prova de consistência técnica** | um único formato de erro na API (`{status, message, fields}`) e um único parser no front (`frontend/src/api.ts:63-67`) |
-| **Prova de prevenção** | botão "Já em votação" desabilitado (`CatalogView.tsx:150-153`), SteamID com 17 dígitos (`FamilyView.tsx:343,351`), confirmações inline (`SuggestionCard.tsx:153-174`) |
-| **Prova de feedback** | toasts com `aria-live` (`Toast.tsx:48`), badge de convites (`Header.tsx:90-94`), esqueletos de carregamento, rótulos "Criando…"/"Convidando…" |
-| **Prova de simplicidade** | login de 1 botão, 4 abas, 3 passos para sugerir, 1 coluna no mobile (`styles.css:1634`) |
-| **Testes** | 35 testes, **0 falhas** (rodado em 24/11/2026): 5 de domínio + 13 de família + 12 de sugestão + 5 de voto |
-| **Verificação da interface** | navegador headless em 1280 px e 390 px, sem erro de console (`PROJECT_STATUS.md:97-100`) |
+| **Prova de prevenção** | botão "Em votação" desabilitado no catálogo **e** no modal de nova sugestão (`CatalogView.tsx`, `NewSuggestionModal.tsx`), cópias/prazo barrados antes de enviar (erro no campo + botão desligado), SteamID com 17 dígitos (`FamilyView.tsx`), confirmações inline (`SuggestionCard.tsx`) |
+| **Prova de feedback** | toasts com `aria-live` (`Toast.tsx`), badge de convites (`Header.tsx`), esqueletos de carregamento, rótulos "Criando…"/"Convidando…", erro de logout no toast |
+| **Prova de simplicidade** | login de 1 botão, 4 abas, 3 passos para sugerir, 1 coluna no mobile (`styles.css`), textos sem jargão ("Preço ainda não consultado") |
+| **Testes** | 44 testes, **0 falhas** (rodado em 02/12/2026): 5 de domínio + 13 de família + 12 de sugestão + 5 de voto + 5 de capa/busca + 4 de recuperação de capa |
+| **Verificação da interface** | navegador headless em 1280 px e 390 px, sem erro de console (`PROJECT_STATUS.md`) |
 | **Ambiente** | JDK 25 em `~/.jdks/openjdk-25.0.2`, jar já compilado, `node_modules` e `dist` prontos |
 
 ### 2.2 O que falta (em ordem de risco)
@@ -52,15 +52,17 @@
 | 4 | **2 screenshots com toast em cima do conteúdo** | médio — `familia.png` e `catalogo.png` têm avisos sobrepondo botões | refazer essas duas sem toast (ou recortar) |
 | 5 | **Dados de demonstração** | médio — o banco pode ter mudado desde as capturas | preparar 1 família com 2 membros, 1 sugestão aberta e 1 comprada (§8) |
 | 6 | **Teste formal com usuários** | baixo — não é exigido | se quiser reforçar, fazer uma avaliação heurística curta (§7, resposta 2) |
-| 7 | **Inconsistência conhecida**: no modal "Nova sugestão" dá para escolher um jogo que já está em votação (o catálogo bloqueia, o modal não) | baixo — o servidor responde 409 | assumir como limitação na §4.5 **ou** corrigir antes |
+| 7 | ~~**Inconsistência conhecida**: no modal "Nova sugestão" dá para escolher um jogo que já está em votação~~ | resolvida em 02/12/2026 | o modal recebe os jogos em votação e desabilita "Em votação", igual ao catálogo |
 
-> **Sobre os testes:** `./mvnw test` roda em ~4 s e termina com `Tests run: 35, Failures: 0, Errors: 0` + `BUILD SUCCESS`. Se rodar num terminal muito restrito, o Mockito pode falhar ao se anexar ao processo — isso é o terminal, não os testes; rode num terminal normal ou no IntelliJ. Na apresentação, mostre só a linha do `Results`, não os *warnings* do JDK.
+> **Sobre os testes:** `./mvnw test` roda em ~4 s e termina com `Tests run: 44, Failures: 0, Errors: 0` + `BUILD SUCCESS`. Se rodar num terminal muito restrito, o Mockito pode falhar ao se anexar ao processo — isso é o terminal, não os testes; rode num terminal normal ou no IntelliJ. Na apresentação, mostre só a linha do `Results`, não os *warnings* do JDK.
 
 ---
 
 ## 3. Matriz de evidências — as 4 práticas
 
 Use esta seção para montar os slides 5 a 9 e para responder perguntas. Cada prática tem: **o que é**, **onde provar**, **o que mostrar na tela** e **uma frase para decorar**.
+
+> **Revisão de usabilidade de 02/12/2026:** o front recebeu um passe nas 4 práticas (rótulos únicos, prevenção de sugestão duplicada no modal, validação imediata de cópias/prazo, feedback no logout, textos sem jargão). Os números de linha citados abaixo foram conferidos antes desse passe — se a linha não bater, procure pelo componente/trecho citado, que não mudou de nome.
 
 ### 3.1 Consistência
 
@@ -76,6 +78,8 @@ Use esta seção para montar os slides 5 a 9 e para responder perguntas. Cada pr
 | Mesmo componente de erro em toda tela, com "Tentar de novo" | `CatalogView.tsx:99-106`, `InvitesView.tsx:77-84`, `FamilyView.tsx:195-202` |
 | Datas em pt-BR e preço em BRL sempre iguais | `format.ts:4-24` |
 | Vocabulário fixo: "Apoio"/"Não apoio", "Dono"/"Membro", "Sugestões" | `types.ts`, `format.ts` |
+| Mesmo estado, mesmo rótulo: "Em votação" no catálogo, na busca e no modal (antes era "Já em votação" em um e "Em votação" no outro) | `CatalogView.tsx`, `NewSuggestionModal.tsx` |
+| Origem do jogo com um rótulo só: "Já no catálogo" / "Salvo agora pela Steam" | `format.ts` (`rotuloOrigem`) |
 
 **Mostrar:** navegar pelas 4 abas sem mudar de layout; apontar o mesmo botão azul; apontar o selo de status.
 **Frase:** "A pessoa aprende a interface uma vez. O cabeçalho, o botão principal e o erro são sempre iguais; o status nunca é só cor, é sempre palavra + cor."
@@ -96,6 +100,8 @@ Use esta seção para montar os slides 5 a 9 e para responder perguntas. Cada pr
 | Estado vazio que ensina o próximo passo, em vez de tela em branco | `CatalogView.tsx:168-177`, `InvitesView.tsx:88-98` |
 | Preço: "Consultando a Steam…" e erro isolado no item, sem derrubar a lista | `CatalogView.tsx:196-199` |
 | Erro de API inacessível na tela de login, com causa e o que conferir | `LoginScreen.tsx:23-31` |
+| Falha ao sair da conta aparece no toast (antes o clique em "Sair" ficava sem nenhuma resposta) | `Header.tsx` |
+| Spinner de busca é `role="status"`; alertas de erro são `role="alert"` | `CatalogView.tsx`, `NewSuggestionModal.tsx` |
 
 **Mostrar:** copiar o SteamID (toast), convidar (toast + item na lista), votar (número e barra mudam), esperar a busca (spinner).
 **Frase:** "O sistema nunca fica calado: quando espera, mostra que está esperando; quando termina, confirma o que aconteceu; quando falha, diz o que houve."
@@ -108,27 +114,28 @@ Use esta seção para montar os slides 5 a 9 e para responder perguntas. Cada pr
 |---|---|
 | Campo de SteamID só aceita dígitos, corta em 17 e o botão só liga com 17 | `FamilyView.tsx:343,351` |
 | `inputMode="numeric"` abre teclado numérico no celular | `FamilyView.tsx:344` |
-| Jogo com votação aberta: botão vira "Já em votação" e fica desabilitado, com o motivo no `title` | `CatalogView.tsx:150-153,241-245` |
+| Jogo com votação aberta: botão vira "Em votação" e fica desabilitado (com o motivo no `title`) no catálogo **e** no modal de nova sugestão | `CatalogView.tsx`, `NewSuggestionModal.tsx` |
 | Servidor também barra o duplicado (índice único parcial + 409) — a UI não é a única defesa | `README.md` RN-04/09 |
 | Quem não tem família não vê Catálogo/Sugestões — o app não oferece ação inválida | `App.tsx:53-55` |
 | Dono não vê "Sair da família", porque a regra proíbe | `FamilyView.tsx:388-453` |
 | Ações sem volta pedem confirmação **no lugar**, com botão que diz o que faz | `SuggestionCard.tsx:153-174`; `FamilyView.tsx:298-327,395-413` |
 | Busca com debounce de 400 ms e descarte de resposta velha — evita resultado trocado | `useGameSearch.ts:27-40` |
-| Prazo em chips (1/3/7/14/30) + campo limitado a 1–30, em vez de data livre | `NewSuggestionModal.tsx:17,167-190` |
+| Prazo em chips (1/3/7/14/30) + campo limitado a 1–30, em vez de data livre | `NewSuggestionModal.tsx` |
+| Cópias (1–99) e prazo (1–30) validados enquanto a pessoa digita: erro no campo + "Criar sugestão" desligado — não chega a ir ao servidor | `NewSuggestionModal.tsx` |
 
 **Tratamento — depois do erro:**
 
 | Evidência | Onde ver |
 |---|---|
 | 9 códigos HTTP mapeados para mensagens em português; validação devolve o **campo** culpado | `GlobalExceptionHandler`; `README.md` |
-| Erro de validação aparece **embaixo do input**, mantendo o que foi digitado | `NewSuggestionModal.tsx:155-190` |
+| Erro de validação aparece **embaixo do input** (com a borda do campo em vermelho e `aria-invalid`), mantendo o que foi digitado | `NewSuggestionModal.tsx` + `styles.css` |
 | `fields` do servidor caem no formulário; sem `fields`, vira alerta geral | `NewSuggestionModal.tsx:66-74` |
 | Falha de rede vira mensagem clara, não tela travada | `api.ts:43-47` |
 | Steam fora do ar: catálogo responde com o que já está no banco | `GameService.java:71-79` |
 | Capa que não carrega vira placeholder com o nome do jogo | `Capa.tsx:17-38` |
 | Botão "Tentar de novo" recarrega só a seção que falhou | `InvitesView.tsx:80-83` |
 
-**Mostrar:** digitar 16 dígitos no convite (botão desligado); tentar sugerir jogo já em votação (botão desligado); colocar 0 cópias (erro no campo); apontar o JSON de erro no slide.
+**Mostrar:** digitar 16 dígitos no convite (botão desligado); abrir o modal de sugestão e apontar o jogo em votação desabilitado; colocar 0 cópias (erro no campo, borda vermelha, botão desligado); apontar o JSON de erro no slide.
 **Frase:** "A gente prefere impedir a jogada errada a explicar o erro depois. Quando o erro acontece mesmo assim, ele vem em português, no campo certo, sem apagar o que a pessoa digitou."
 
 ### 3.4 Simplicidade
@@ -141,7 +148,7 @@ Use esta seção para montar os slides 5 a 9 e para responder perguntas. Cada pr
 | 4 abas no total; quem não tem família vê só 2 e cai no onboarding | `App.tsx:53-55` |
 | Criar sugestão = 3 decisões: jogo, cópias, prazo (chips, não calendário) | `NewSuggestionModal.tsx` |
 | Ação principal única por tela ("Nova sugestão", "Convidar", "Criar sugestão") | telas |
-| Textos curtos em pt-BR, explicando o efeito da ação em vez de jargão | `SuggestionCard`, `FamilyView` |
+| Textos curtos em pt-BR, explicando o efeito da ação em vez de jargão: sem "banco", sem "appId" na tela ("Preço ainda não consultado") | `CatalogView`, `FamilyView`, `NewSuggestionModal` |
 | Mobile: mesma interface em 1 coluna, sem menu escondido nem tela separada | `styles.css:1634-1731`, `mobile.png` |
 | Preço só é consultado quando a pessoa pede ("Ver preço"), não na abertura | `CatalogView.tsx:228-235` |
 
@@ -315,7 +322,7 @@ Uma prática por slide (~45 s). Cada slide: **1 frase de definição + 2 captura
 > "Porque o sistema só faz sentido para quem já tem biblioteca na Steam — o login é a identidade que amarra a pessoa à família. Para quem não tem conta, o sistema não teria o que gerenciar. Na demo, eu já estou logado; a API também tem um login de desenvolvimento para testes, mas ele fica desligado em produção."
 
 **2. "E o teste com usuários? Cadê?"**
-> "O enunciado pede a análise das quatro práticas com evidência de telas ou demonstração, e é isso que a gente está mostrando. O que a gente fez de verificação foi funcional: 35 testes automatizados das regras e uma passagem em navegador headless no desktop (1280 px) e no celular (390 px), sem erro de console. Teste de usabilidade formal com participantes a gente não fez — se o senhor quiser, o próximo passo seria esse, com 3 pessoas e a tarefa 'crie uma sugestão e vote'."
+> "O enunciado pede a análise das quatro práticas com evidência de telas ou demonstração, e é isso que a gente está mostrando. O que a gente fez de verificação foi funcional: 44 testes automatizados das regras e uma passagem em navegador headless no desktop (1280 px) e no celular (390 px), sem erro de console. Teste de usabilidade formal com participantes a gente não fez — se o senhor quiser, o próximo passo seria esse, com 3 pessoas e a tarefa 'crie uma sugestão e vote'."
 
 **3. "Como vocês sabem que é simples?"**
 > "Pelo caminho: da tela inicial até a votação aberta são três decisões — jogo, cópias, prazo. Quatro abas no total, e duas delas só aparecem quando fazem sentido. A gente não mediu tempo de tarefa com usuários; o que a gente pode afirmar é que o fluxo não tem etapa opcional nem campo que não seja usado."
@@ -339,7 +346,7 @@ Uma prática por slide (~45 s). Cada slide: **1 frase de definição + 2 captura
 > "Em três lugares: os tokens de cor e espaçamento em `styles.css`, o formato único de erro da API e o único parser no `api.ts`, e os componentes reaproveitados (`Modal`, `Toast`, `Capa`, `SuggestionCard`). Não tem estilo inline nem mensagem de erro escrita à mão em cada tela."
 
 **10. "Se o professor pedir para rodar agora?"**
-> "A API sobe pelo IntelliJ ou pelo jar; o front é `npm run dev`. Os testes são `mvnw test`: 35 testes, zero falhas, em uns 4 segundos — se quiser, eu rodo agora."
+> "A API sobe pelo IntelliJ ou pelo jar; o front é `npm run dev`. Os testes são `mvnw test`: 44 testes, zero falhas, em uns 4 segundos — se quiser, eu rodo agora."
 
 ---
 
@@ -394,4 +401,4 @@ npm run dev        # http://localhost:5173
 3. **Prevenção/erro** — "Impede a jogada errada antes; se errar, o erro vem no campo certo, em português, sem apagar o que foi digitado."
 4. **Simplicidade** — "Um botão de login, quatro abas, três decisões para sugerir, uma coluna no celular."
 
-**Números para citar:** 4 telas + login · 2 papéis · 4 boas práticas · 35 testes · 1280 px e 390 px · 3 passos para criar uma sugestão.
+**Números para citar:** 4 telas + login · 2 papéis · 4 boas práticas · 44 testes · 1280 px e 390 px · 3 passos para criar uma sugestão.

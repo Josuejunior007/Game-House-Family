@@ -178,7 +178,7 @@ frontend/src/
 - `family_member` tem `unique (user_id)` — é o que garante "uma família por pessoa".
 - `data.sql` cria o índice único parcial `ux_suggestion_one_active_per_game` (1 sugestão `EM_VOTACAO` por jogo).
 - `vote` tem unique `(user_id, suggestion_id)`.
-- `game.image_url` guarda a capa que a Steam devolveu no cadastro. Jogos que entram pela busca salvam a capa 460x215 montada a partir da miniatura devolvida pela busca.
+- `game.image_url` guarda a capa 460x215 (`header.jpg`) do jogo. A busca da Steam só devolve a miniatura 231x87; quando o caminho dela não tem pasta de hash, o app troca só o nome do arquivo. Nos jogos novos a Steam usa `/store_item_assets/steam/apps/{appId}/{hash}/...` e o `header.jpg` tem **outro** hash, então a capa é pedida ao `appdetails` (montar a URL "na mão" nesses casos dá 404 — era o que deixava cartão sem capa). Na subida, `RecuperadorDeCapas` confere cada capa salva e conserta as que não respondem mais.
 - **Busca com cache:** todo resultado vindo da Steam é gravado em `game`; o catálogo passa a ser também o cache local. Com o tempo ele cresce — ainda não existe DELETE de jogo.
 
 ### Conexões (atenção com o Supabase)

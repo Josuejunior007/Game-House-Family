@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { ApiError } from '../api'
 import { useAuth } from '../auth'
 import { Avatar } from './Avatar'
 import { IconeSair } from './Icons'
+import { useToast } from './Toast'
 
 export type Aba = 'sugestoes' | 'catalogo' | 'familia' | 'convites'
 
@@ -14,12 +16,16 @@ interface Props {
 
 export function Header({ aba, onMudarAba, temFamilia, convitesPendentes }: Props) {
   const { usuario, sair } = useAuth()
+  const toast = useToast()
   const [saindo, setSaindo] = useState(false)
 
   async function sairDaConta() {
     setSaindo(true)
     try {
       await sair()
+    } catch (falha) {
+      // Antes isso estourava como promise sem tratamento: o clique em "Sair" não fazia nada.
+      toast.erro(falha instanceof ApiError ? falha.message : 'Não foi possível sair. Tente de novo.')
     } finally {
       setSaindo(false)
     }
@@ -111,8 +117,9 @@ export function Header({ aba, onMudarAba, temFamilia, convitesPendentes }: Props
               className="botao botao--icone"
               onClick={sairDaConta}
               disabled={saindo}
+              aria-busy={saindo}
               aria-label="Sair"
-              title="Sair"
+              title={saindo ? 'Saindo…' : 'Sair'}
             >
               <IconeSair />
             </button>

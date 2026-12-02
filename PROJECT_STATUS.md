@@ -6,7 +6,7 @@
 
 **Objetivo:** Login pela Steam, família gerenciada pelo app (dono adiciona membros pelo SteamID64, convites, perfil com ID copiável) e sugestões/votação de jogos para a família.
 
-**Última atualização:** 2026-11-24
+**Última atualização:** 2026-12-02
 
 **Situação:** **Família + sugestões funcionando de ponta a ponta** — API e front testados contra o banco real e verificados num navegador headless (desktop e celular). O login real da Steam já havia sido validado em 2026-11-20; falta apenas repetir com URL pública quando for publicar.
 
@@ -38,7 +38,8 @@ Pacotes: config, controller, dto, exception, model, repository, service.
 - `vote` tem unique `uk_vote_user_suggestion (user_id, suggestion_id)` — confirmado no banco
 - Coluna antiga `avatr_url` **já foi removida**
 - Nova coluna `game.image_url` (capa vinda da Steam). Jogos antigos foram preenchidos e, se ficar nula, o DTO monta a URL antiga como fallback.
-- Jogos que entram pela busca salvam a capa 460x215 montada a partir da miniatura (`/steam/apps/{appId}/header.jpg` no mesmo CDN)
+- Jogos que entram pela busca salvam a capa 460x215 (`header.jpg`). O caminho da miniatura 231x87 só é reaproveitado quando **não** tem pasta de hash; nos jogos novos (`/store_item_assets/steam/apps/{id}/{hash}/...`) o `header.jpg` tem outro hash e a capa é pedida ao `appdetails`. Se a Steam falhar, fica a miniatura (não quebra a busca).
+- `RecuperadorDeCapas` roda na subida (ApplicationRunner): confere cada `image_url` no CDN e regrava as que responderam 404 — foi assim que as 3 capas quebradas (B-Prison Unchain, DEAT CoreBattle, Death at Fleming Manor) foram consertadas. Teto de 100 conferências por subida; sem transação durante as chamadas de rede.
 - **Conexões:** o pooler de sessão do Supabase aceita 15 clientes no total; `APP_DB_POOL_SIZE` (padrão 5) evita o erro `EMAXCONNSESSION`
 
 ## Entidades
@@ -79,7 +80,8 @@ Novos mapeamentos: `FamiliaJaExisteException` e `ConviteInvalidoException` → 4
 - `buscarJogo`: appdetails com `cc=br&l=portuguese`; timeouts (5 s conexão / 10 s leitura); falha de rede → 502; resposta nula/`success:false` → 404
 - `buscarJogos` (busca): storesearch com `cc=br&l=portuguese`, filtra `type=app`, limita a 10
 - `buscarPerfil`: XML do perfil público, com proteção XXE; fallback "Jogador XXXX"
-- Capa: usa `header_image` devolvido pela Steam no cadastro; na busca, monta `header.jpg` no mesmo CDN
+- Capa: usa `header_image` devolvido pela Steam no cadastro; na busca, troca a miniatura por `header.jpg` quando o caminho do CDN permite e, quando não permite (caminho com hash), pergunta ao appdetails
+- `capaResponde(url)`: GET na capa (timeout 5 s); `false` só para 404/URL inválida — erro de rede vira `SteamIndisponivelException` e interrompe a revisão de capas
 - Preço em centavos, sob demanda em `GET /games/{id}/price` (não é salvo)
 - **Família:** a Steam **não** oferece API pública de Steam Family. O login OpenID só devolve o SteamID64; a família é do app.
 
@@ -94,10 +96,22 @@ Novos mapeamentos: `FamiliaJaExisteException` e `ConviteInvalidoException` → 4
 - Login antigo de teste (nome/ID) **removido da UI**; `POST /auth/dev-login` continua só para testes de API.
 - Datas chegam em UTC e são formatadas em `America/Sao_Paulo` pelo `Intl` do navegador.
 
+### Passe de usabilidade (2026-12-02)
+
+As **4 práticas do enunciado** (consistência, feedback, prevenção e tratamento de erros, simplicidade) revisadas no front:
+
+- **Consistência:** o mesmo estado tem um rótulo só — "Em votação" no catálogo, na busca e no modal (antes o catálogo dizia "Já em votação"); origem do jogo com um rótulo só (`rotuloOrigem` em `format.ts`: "Já no catálogo" / "Salvo agora pela Steam"); etiqueta "Dono" igual no perfil e na lista; erro de busca com o mesmo `role="alert"` das outras telas; capa da busca com o mesmo `alt` "Capa de X".
+- **Feedback:** falha ao sair da conta agora aparece no toast (antes a promise sem tratamento deixava o clique sem resposta); spinner de busca com `role="status"`; botão "Sair" mostra `aria-busy`/`Saindo…`.
+- **Prevenção/tratamento:** o modal de nova sugestão recebe os jogos em votação e desabilita o "Em votação", igual ao catálogo — acabou o 409 previsível; cópias (1–99) e prazo (1–30) validados enquanto a pessoa digita, com erro no campo, `aria-invalid` e borda vermelha (`styles.css`), mantendo "Criar sugestão" desligado em vez de mandar ao servidor.
+- **Simplicidade:** sem jargão na tela — "Preço ainda não consultado" no lugar de "App 208650"; "As sugestões e o catálogo continuam salvos" no lugar de "…continuam no banco"; dica do modal reescrita sem falar em cache/banco.
+- **Verificado em navegador headless** (Chrome via CDP, API mockada): 1280 px e 390 px, sem erro de console; modal com jogo em votação desabilitado, cópias 0 e prazo 45 com erro no campo e envio desligado, campos corrigidos → envio liberado.
+
 ## Testes
-- Unitários (Mockito, sem banco): SuggestionTest, SuggestionServiceTest, VoteServiceTest, FamilyServiceTest — **35 testes, 0 falhas**
+- Unitários (Mockito, sem banco): SuggestionTest, SuggestionServiceTest, VoteServiceTest, FamilyServiceTest, GameServiceTest, RecuperadorDeCapasTest — **44 testes, 0 falhas** (2026-12-02)
+- Capas conferidas contra a Steam real em 2026-12-02: as 3 que estavam quebradas (apps 4395030, 2272240, 3758950) passaram a vir do `appdetails` e respondem 200; 10 appIds testados, todos 200.
 - Verificação de API (2026-11-24, banco real): login dev, criação de família, 409 na segunda, convite válido/duplicado/para si/ inválido (400 com `fields`), 403 para não-membro em `/games`, convite recebido, aceite, 403 do membro tentando convidar/remover, remoção pelo dono, sair, dono não sai, busca com cache (banco → Steam salvando), exclusão de sugestão (criador e 403 para outro), 401 sem sessão.
 - Front verificado em navegador headless (Chrome + Puppeteer): onboarding, criação da família, convite, badge, aceite, perfil, cópia do SteamID (toast + clipboard), sugestão criada pela busca, exclusão, catálogo com 10 resultados, layout 1280 px e 390 px, sem erro de console (só os 401 esperados antes do login).
+- Front re-verificado em 2026-12-02 (Chrome headless via CDP + API mockada): sugestões, catálogo, modal (busca com jogo em votação desabilitado, validação de cópias/prazo), família (etiqueta "Dono") e convites; 1280 px e 390 px; `npm run build` (tsc + vite) sem erro e zero erro de console.
 
 ## Pendências
 - **Login real da Steam:** validado em 2026-11-20 com a conta do Josué (`steamId 76561199343404894`); repetir com URL pública ao publicar.

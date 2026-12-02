@@ -212,7 +212,7 @@ export function FamilyView({ onAtualizar, onAtualizarConvites }: Props) {
                 <h2>{usuario.displayName}</h2>
                 {usuario.familyRole && (
                   <span className={`etiqueta ${souDono ? 'etiqueta--dono' : 'etiqueta--membro'}`}>
-                    {souDono ? 'Dono da família' : 'Membro'}
+                    {souDono ? 'Dono' : 'Membro'}
                   </span>
                 )}
               </div>
@@ -390,7 +390,7 @@ export function FamilyView({ onAtualizar, onAtualizarConvites }: Props) {
                   <>
                     <h3>Excluir a família</h3>
                     <p className="muted painel__dica">
-                      Remove todos os membros e convites. As sugestões e o catálogo continuam no banco.
+                      Remove todos os membros e convites. As sugestões e o catálogo continuam salvos.
                     </p>
                     {confirmacao === 'excluir' ? (
                       <div className="confirmacao">

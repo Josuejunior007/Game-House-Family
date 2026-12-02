@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api'
+import { rotuloOrigem } from '../format'
 import type { GameSearchItem, Suggestion } from '../types'
 import { useGameSearch } from '../useGameSearch'
 import { Capa } from './Capa'
@@ -10,13 +11,25 @@ import { useToast } from './Toast'
 interface Props {
   aberto: boolean
   jogoInicial: GameSearchItem | null
+  /** Jogos que já têm sugestão em votação: a regra que o catálogo já aplica, aqui também. */
+  jogosEmVotacao?: Set<number>
   onFechar: () => void
   onCriada: (sugestao: Suggestion) => void
 }
 
 const PRAZOS = [1, 3, 7, 14, 30]
+const COPIA_MIN = 1
+const COPIA_MAX = 99
+const PRAZO_MIN = 1
+const PRAZO_MAX = 30
 
-export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: Props) {
+/** type="number" deixa o campo vazio (ou "e") chegar como NaN: normaliza para inteiro. */
+function inteiro(texto: string): number {
+  const numero = Number.parseInt(texto, 10)
+  return Number.isFinite(numero) ? numero : 0
+}
+
+export function NewSuggestionModal({ aberto, jogoInicial, jogosEmVotacao, onFechar, onCriada }: Props) {
   const toast = useToast()
   const [termo, setTermo] = useState('')
   const [selecionado, setSelecionado] = useState<GameSearchItem | null>(null)
@@ -40,6 +53,22 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
     estavaAberto.current = aberto
   }, [aberto, jogoInicial])
 
+  // Os valores inválidos são barrados antes de sair da tela (e o botão desliga junto),
+  // em vez de esperar o servidor responder 400.
+  const copiesValido = copies >= COPIA_MIN && copies <= COPIA_MAX
+  const prazoValido = votingDays >= PRAZO_MIN && votingDays <= PRAZO_MAX
+  const erroCopies = erros.copies ?? (copiesValido ? null : `O número de cópias deve ser de ${COPIA_MIN} a ${COPIA_MAX}.`)
+  const erroPrazo = erros.votingDays ?? (prazoValido ? null : `O prazo deve ser de ${PRAZO_MIN} a ${PRAZO_MAX} dias.`)
+
+  function limparErro(campo: string) {
+    setErros((atuais) => {
+      if (!(campo in atuais)) return atuais
+      const proximos = { ...atuais }
+      delete proximos[campo]
+      return proximos
+    })
+  }
+
   async function enviar(evento: FormEvent) {
     evento.preventDefault()
 
@@ -47,13 +76,8 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
       setErros({ jogo: 'Escolha um jogo pela busca.' })
       return
     }
-    if (copies < 1) {
-      setErros({ copies: 'O número de cópias deve ser maior que 0.' })
-      return
-    }
-    if (votingDays < 1 || votingDays > 30) {
-      setErros({ votingDays: 'O prazo deve ser de 1 a 30 dias.' })
-      return
+    if (!copiesValido || !prazoValido) {
+      return // o botão já fica desligado nesses casos; aqui é só a rede de segurança
     }
 
     setEnviando(true)
@@ -90,37 +114,52 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
               aria-label="Buscar jogo"
               autoFocus
             />
-            {buscando && <span className="spinner spinner--pequeno" aria-label="Buscando" />}
+            {buscando && <span className="spinner spinner--pequeno" role="status" aria-label="Buscando" />}
           </div>
 
           <p className="muted dica">
-            Primeiro o banco (resposta imediata); se o jogo ainda não estiver salvo, a busca vai à Steam e guarda o
-            resultado.
+            Digite o nome e escolha o jogo. Ele já fica salvo no catálogo para as próximas buscas.
           </p>
 
-          {erroBusca && <div className="alerta alerta--erro">{erroBusca}</div>}
-          {erros.jogo && <div className="alerta alerta--erro">{erros.jogo}</div>}
+          {erroBusca && (
+            <div className="alerta alerta--erro" role="alert">
+              {erroBusca}
+            </div>
+          )}
+          {erros.jogo && (
+            <div className="alerta alerta--erro" role="alert">
+              {erros.jogo}
+            </div>
+          )}
 
           {resultados.length > 0 && (
             <ul className="resultados">
-              {resultados.map((item) => (
-                <li key={item.steamAppId} className="resultado">
-                  <Capa className="resultado__capa" src={item.imageUrl} alt={item.name} nome={item.name} />
-                  <div className="resultado__info">
-                    <span className="resultado__nome">{item.name}</span>
-                    <span className="resultado__preco">
-                      {item.source === 'CATALOGO' ? 'Já no catálogo' : 'Salvo agora, vindo da Steam'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="botao botao--primario botao--pequeno"
-                    onClick={() => setSelecionado(item)}
-                  >
-                    Escolher
-                  </button>
-                </li>
-              ))}
+              {resultados.map((item) => {
+                const jaEmVotacao = jogosEmVotacao?.has(item.gameId) ?? false
+                return (
+                  <li key={item.steamAppId} className="resultado">
+                    <Capa className="resultado__capa" src={item.imageUrl} alt={`Capa de ${item.name}`} nome={item.name} />
+                    <div className="resultado__info">
+                      <span className="resultado__nome">{item.name}</span>
+                      <span className="resultado__preco">
+                        {jaEmVotacao ? 'Já tem uma sugestão em votação' : rotuloOrigem(item)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="botao botao--primario botao--pequeno"
+                      onClick={() => {
+                        setSelecionado(item)
+                        limparErro('jogo')
+                      }}
+                      disabled={jaEmVotacao}
+                      title={jaEmVotacao ? 'Este jogo já tem uma sugestão em votação' : undefined}
+                    >
+                      {jaEmVotacao ? 'Em votação' : 'Escolher'}
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           )}
 
@@ -135,12 +174,10 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
       ) : (
         <form className="form" onSubmit={enviar}>
           <div className="previa">
-            <Capa src={selecionado.imageUrl} alt={selecionado.name} nome={selecionado.name} />
+            <Capa src={selecionado.imageUrl} alt={`Capa de ${selecionado.name}`} nome={selecionado.name} />
             <div>
               <strong>{selecionado.name}</strong>
-              <span className="muted">
-                {selecionado.source === 'CATALOGO' ? 'Já no catálogo' : 'Salvo no catálogo agora'}
-              </span>
+              <span className="muted">{rotuloOrigem(selecionado)}</span>
             </div>
             <button
               type="button"
@@ -156,12 +193,16 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
             <span>Quantas cópias?</span>
             <input
               type="number"
-              min={1}
-              max={99}
+              min={COPIA_MIN}
+              max={COPIA_MAX}
               value={copies}
-              onChange={(evento) => setCopies(Number(evento.target.value))}
+              aria-invalid={erroCopies !== null}
+              onChange={(evento) => {
+                setCopies(inteiro(evento.target.value))
+                limparErro('copies')
+              }}
             />
-            {erros.copies && <small className="erro-campo">{erros.copies}</small>}
+            {erroCopies && <small className="erro-campo">{erroCopies}</small>}
           </label>
 
           <div className="campo">
@@ -172,7 +213,10 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
                   key={dias}
                   type="button"
                   className={`chip ${votingDays === dias ? 'chip--ativo' : ''}`}
-                  onClick={() => setVotingDays(dias)}
+                  onClick={() => {
+                    setVotingDays(dias)
+                    limparErro('votingDays')
+                  }}
                 >
                   {dias} {dias === 1 ? 'dia' : 'dias'}
                 </button>
@@ -180,22 +224,34 @@ export function NewSuggestionModal({ aberto, jogoInicial, onFechar, onCriada }: 
             </div>
             <input
               type="number"
-              min={1}
-              max={30}
+              min={PRAZO_MIN}
+              max={PRAZO_MAX}
               value={votingDays}
-              onChange={(evento) => setVotingDays(Number(evento.target.value))}
               aria-label="Prazo em dias"
+              aria-invalid={erroPrazo !== null}
+              onChange={(evento) => {
+                setVotingDays(inteiro(evento.target.value))
+                limparErro('votingDays')
+              }}
             />
-            {erros.votingDays && <small className="erro-campo">{erros.votingDays}</small>}
+            {erroPrazo && <small className="erro-campo">{erroPrazo}</small>}
           </div>
 
-          {erros.geral && <div className="alerta alerta--erro">{erros.geral}</div>}
+          {erros.geral && (
+            <div className="alerta alerta--erro" role="alert">
+              {erros.geral}
+            </div>
+          )}
 
           <div className="form__acoes">
             <button type="button" className="botao botao--fantasma" onClick={onFechar} disabled={enviando}>
               Cancelar
             </button>
-            <button type="submit" className="botao botao--primario" disabled={enviando}>
+            <button
+              type="submit"
+              className="botao botao--primario"
+              disabled={enviando || !copiesValido || !prazoValido}
+            >
               {enviando ? 'Criando…' : 'Criar sugestão'}
             </button>
           </div>
